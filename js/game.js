@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (s) => document.querySelector(s);
-  const SLOTS = 4;
+  const SLOTS = 3;
   const HELPS_PER_LEVEL = 2;
   const INITIAL_STARS = 4;
   const HIDDEN_COUNT = { none: 0, few: 6, many: 14 };
@@ -23,14 +23,18 @@
   //  solvable – gwarancja, że rozdanie da się rozwiązać
   //  traps    – jaka część obrazków (przy ratio 2) dostaje „pułapkę”: dwie pary
   //             ułożone tak, że źle dobrana para blokuje grę (patrz trapPairs)
+  //  sneaky   – jaka część obrazków dostaje „podstępną pułapkę”: wolne są tylko
+  //             2 takie same kafelki, ale zebranie ich blokuje grę
+  //  thaw     – zamrożone miejsca w schowku: po ilu zebranych parach odmraża się
+  //             kolejne (od lewej); [] – schowek od początku wolny
   // Trudność bierze się z wyboru, którą parę zebrać najpierw, a nie z liczby
   // obrazków – przy jednej parze na obrazek każda znaleziona para jest dobra.
   const DIFFICULTY = {
-    1: { ratio: 3, traps: 0, glow: true, solvable: true, label: 'Bardzo łatwy' },
-    2: { ratio: 3, traps: 0, glow: false, solvable: true, label: 'Łatwy' },
-    3: { ratio: 2, traps: 0.25, glow: false, solvable: true, label: 'Średni' },
-    4: { ratio: 2, traps: 0.5, glow: false, solvable: true, label: 'Trudny' },
-    5: { ratio: 2, traps: 1, glow: false, solvable: true, label: 'Ekspert' },
+    1: { ratio: 2, traps: 0.25, sneaky: 0, thaw: [], glow: true, solvable: true, label: 'Łatwy' },
+    2: { ratio: 2, traps: 0.5, sneaky: 0, thaw: [], glow: false, solvable: true, label: 'Średni' },
+    3: { ratio: 2, traps: 1, sneaky: 0, thaw: [8], glow: false, solvable: true, label: 'Trudny' },
+    4: { ratio: 2, traps: 1, sneaky: 0.15, thaw: [5, 10], glow: false, solvable: true, label: 'Bardzo trudny' },
+    5: { ratio: 2, traps: 1, sneaky: 0.35, thaw: [5, 9, 12], glow: false, solvable: true, label: 'Ekspert' },
   };
 
   // Domyślny układ dla każdego rodzaju urządzenia
@@ -157,6 +161,7 @@
         starsAge: S.starsAge,
         goal: S.goal,
         elapsed: S.over ? S.elapsed : Date.now() - S.start,
+        maxPairs: S.maxPairs,
       }));
     } catch (e) { /* brak miejsca lub dostępu – gra działa dalej bez zapisu */ }
   }
@@ -198,6 +203,7 @@
       goal: g.goal === 'kinds' ? 'kinds' : 'all',
       kindsTotal: new Set(tiles.map((t) => t.face)).size,
       start: Date.now() - (g.elapsed || 0),
+      maxPairs: typeof g.maxPairs === 'number' ? g.maxPairs : tiles.filter((t) => t.loc === 'gone').length / 2,
       elapsed: 0,
       over: false,
     };
@@ -266,45 +272,84 @@
     return null;
   }
 
+  // under[id] – kafelki, które leżą (pośrednio) pod kafelkiem id
+  function underSets(tiles, onBoardOnly) {
+    const under = tiles.map(() => new Set());
+    const list = tiles.filter((t) => !onBoardOnly || t.loc === 'board').sort((x, y) => x.z - y.z);
+    for (const t of list) {
+      for (const id of t.above) {
+        if (onBoardOnly && tiles[id].loc !== 'board') continue;
+        under[id].add(t.id);
+        under[t.id].forEach((u) => under[id].add(u));
+      }
+    }
+    return under;
+  }
+
   // Łączy pary z kolejności rozwiązania w dwójki (jeden obrazek = 2 pary).
   // Pułapka: pary i < j, gdzie przed zdjęciem pary i jeden kafelek pary j (c)
   // jest już wolny, a drugi (d) leży pod kafelkiem pary i. Wolne są wtedy
   // 3 takie same kafelki; kto sparuje c z niewłaściwym kafelkiem pary i,
   // zostawia kafelek leżący na d – i d nie ma już z kim się sparować.
-  // frac – jaka część dwójek ma być pułapkami (o ile układ na to pozwala).
-  function trapPairs(tiles, pairs, frac) {
+  // Podstępna pułapka: w pewnej chwili wolne są tylko 2 kafelki tego obrazka
+  // (po jednym z każdej pary), a dwa pozostałe leżą jeden na drugim – zebranie
+  // tej „oczywistej” pary blokuje grę; trzeba poczekać.
+  // frac / sneakyFrac – jaka część dwójek ma być pułapkami (o ile układ pozwala).
+  function trapPairs(tiles, pairs, frac, sneakyFrac) {
     const P = pairs.length;
     const used = new Uint8Array(P);
     const groups = [];
-    if (frac > 0) {
+    let traps = 0;
+    let sneaky = 0;
+    if (frac > 0 || sneakyFrac > 0) {
       const present = new Uint8Array(tiles.length).fill(1);
       const has = (id) => present[id] === 1;
       const freeAt = []; // wolne kafelki tuż przed zdjęciem pary i
+      const ff = new Array(tiles.length).fill(Infinity); // krok, od którego kafelek jest wolny
       for (let i = 0; i < P; i++) {
-        freeAt.push(new Set(tiles.filter((t) => present[t.id] && freeWith(t, has)).map((t) => t.id)));
+        const free = tiles.filter((t) => present[t.id] && freeWith(t, has)).map((t) => t.id);
+        free.forEach((id) => { if (ff[id] === Infinity) ff[id] = i; });
+        freeAt.push(new Set(free));
         present[pairs[i][0].id] = present[pairs[i][1].id] = 0;
       }
+      const under = underSets(tiles, false);
       const trap = (i, j) => {
         const [a, b] = pairs[i];
         return [[pairs[j][0], pairs[j][1]], [pairs[j][1], pairs[j][0]]].some(([c, d]) =>
           freeAt[i].has(c.id) && !freeAt[i].has(d.id) && (d.above.includes(a.id) || d.above.includes(b.id)));
       };
-      const want = Math.round(frac * Math.floor(P / 2));
-      for (const i of shuffle([...Array(P).keys()])) {
-        if (groups.length >= want) break;
-        if (used[i]) continue;
-        const js = [];
-        for (let j = i + 1; j < P; j++) if (!used[j] && trap(i, j)) js.push(j);
-        if (!js.length) continue;
-        const j = pick(js);
-        used[i] = used[j] = 1;
-        groups.push([i, j]);
-      }
+      const sneakyTrap = (i, j) => {
+        for (const [x, x2] of [[pairs[i][0], pairs[i][1]], [pairs[i][1], pairs[i][0]]]) {
+          for (const [y, y2] of [[pairs[j][0], pairs[j][1]], [pairs[j][1], pairs[j][0]]]) {
+            const t0 = Math.max(ff[x.id], ff[y.id]);
+            if (ff[x2.id] > t0 && ff[y2.id] > t0 && (under[x2.id].has(y2.id) || under[y2.id].has(x2.id))) return true;
+          }
+        }
+        return false;
+      };
+      const couple = (want, test) => {
+        let n = 0;
+        for (const i of shuffle([...Array(P).keys()])) {
+          if (n >= want) break;
+          if (used[i]) continue;
+          const js = [];
+          for (let j = 0; j < P; j++) if (j !== i && !used[j] && test(Math.min(i, j), Math.max(i, j))) js.push(j);
+          if (!js.length) continue;
+          const j = pick(js);
+          used[i] = used[j] = 1;
+          groups.push([i, j]);
+          n++;
+        }
+        return n;
+      };
+      const half = Math.floor(P / 2);
+      sneaky = couple(Math.round(sneakyFrac * half), sneakyTrap);
+      traps = couple(Math.round(frac * half), trap);
     }
-    const traps = groups.length;
     const rest = shuffle([...Array(P).keys()].filter((i) => !used[i]));
     for (let k = 0; k < rest.length; k += 2) groups.push(rest.slice(k, k + 2));
     groups.traps = traps;
+    groups.sneaky = sneaky;
     return groups;
   }
 
@@ -319,15 +364,7 @@
     const has = (id) => present[id] === 1 && tiles[id].loc === 'board';
     const avail = (t) => present[t.id] && (t.loc === 'tray' || freeWith(t, has));
     // under[a] – kafelki, które leżą (pośrednio) pod a: a musi zniknąć wcześniej
-    const under = tiles.map(() => new Set());
-    const byZ = tiles.filter((t) => t.loc === 'board').sort((x, y) => x.z - y.z);
-    for (const t of byZ) {
-      for (const id of t.above) {
-        if (tiles[id].loc !== 'board') continue;
-        under[id].add(t.id);
-        under[t.id].forEach((u) => under[id].add(u));
-      }
-    }
+    const under = underSets(tiles, true);
     const good = new Set((hint || []).map(([i, j]) => (i < j ? i + '-' + j : j + '-' + i)));
     const isGood = (a, b) => good.has(a.id < b.id ? a.id + '-' + b.id : b.id + '-' + a.id);
     const seen = new Set();
@@ -458,11 +495,13 @@
     // przydział obrazków
     const P = tiles.length / 2;
     let trapsN = 0;
+    let sneakyN = 0;
     const order = diff.solvable ? solvableOrder(tiles, tiles) : null;
     if (order && diff.ratio === 2) {
       // każdy obrazek w 2 parach; część z nich to pułapki
-      const groups = trapPairs(tiles, order.pairs, diff.traps);
+      const groups = trapPairs(tiles, order.pairs, diff.traps, diff.sneaky || 0);
       trapsN = groups.traps;
+      sneakyN = groups.sneaky;
       const types = pickTypes(tileset, Math.min(tileset.size, groups.length));
       shuffle(groups).forEach((g, k) => g.forEach((i) => {
         const [a, b] = order.pairs[i];
@@ -501,6 +540,8 @@
       tiles, tileset, diff, diffKey: DIFFICULTY[settings.difficulty] ? settings.difficulty : 3, layout,
       solution: order ? order.pairs.map(([a, b]) => [a.id, b.id]) : null,
       trapsN, // liczba pułapek w rozdaniu (do testów)
+      sneakyN, // liczba podstępnych pułapek
+      maxPairs: 0, // najwięcej zebranych par (odmraża schowek; cofnięcie nie zamraża)
       tray: Array(SLOTS).fill(null),
       selected: null,
       helps: { hint: HELPS_PER_LEVEL, undo: HELPS_PER_LEVEL, shuffle: HELPS_PER_LEVEL },
@@ -608,6 +649,17 @@
     return all.slice(0, T);
   }
 
+  // ---------- zamrożone miejsca w schowku ----------
+  // Odmrażają się od lewej, po zebraniu S.diff.thaw[k] par (licząc od początku gry).
+  function thawAt(i) {
+    const thaw = (S.diff && S.diff.thaw) || [];
+    const k = i - (S.tray.length - thaw.length);
+    return k >= 0 ? thaw[k] : undefined;
+  }
+  const isFrozen = (i) => { const th = thawAt(i); return th !== undefined && S.maxPairs < th; };
+  const freeSlot = () => S.tray.findIndex((id, i) => id === null && !isFrozen(i));
+  const hasFreeSlot = () => freeSlot() >= 0;
+
   function trayTwin(t) {
     for (const id of S.tray) {
       if (id !== null && id !== t.id && S.tiles[id].face === t.face) return S.tiles[id];
@@ -616,13 +668,19 @@
   }
 
   function clickSlot(i) {
-    if (!S || S.over || mixToken || flipLock || autoToken || S.tray[i] !== null || S.selected === null) return;
+    if (!S || S.over || mixToken || flipLock || autoToken || S.tray[i] !== null) return;
+    if (isFrozen(i)) {
+      const n = thawAt(i) - S.maxPairs;
+      toast(`❄️ To miejsce odmrozi się po ${n} ${n === 1 ? 'parze' : 'parach'}`);
+      return;
+    }
+    if (S.selected === null) return;
     const t = S.tiles[S.selected];
     if (t.loc === 'board') moveToTray(t, i);
   }
 
   function moveToTray(t, slot) {
-    if (slot === undefined) slot = S.tray.indexOf(null);
+    if (slot === undefined) slot = freeSlot();
     if (slot < 0) {
       toast('Schowek jest pełny');
       return;
@@ -660,6 +718,11 @@
     }
     S.selected = null;
     S.newStars = [];
+    // zamrożone miejsca w schowku
+    const frozenBefore = S.tray.filter((_, i) => isFrozen(i)).length;
+    S.maxPairs = Math.max(S.maxPairs || 0, S.tiles.filter((t) => t.loc === 'gone').length / 2);
+    const thawed = frozenBefore - S.tray.filter((_, i) => isFrozen(i)).length;
+    if (thawed > 0 && !autoToken) toast('🔓 Miejsce w schowku odmrożone!');
 
     const starsTaken = (a.star ? 1 : 0) + (b.star ? 1 : 0);
     // zapamiętaj, gdzie na stosie znaleziono gwiazdki – do animacji zwycięstwa
@@ -838,7 +901,7 @@
   function isStuck() {
     if (findPair()) return false;
     const freeOnBoard = S.tiles.some(isFree);
-    return !(freeOnBoard && S.tray.includes(null));
+    return !(freeOnBoard && hasFreeSlot());
   }
 
   // ---------- pomoce ----------
@@ -847,7 +910,7 @@
     if (S.helps.hint <= 0) return toast('Lupa już wykorzystana');
     const pair = findPair();
     if (!pair) {
-      if (S.tray.includes(null) && S.tiles.some(isFree)) {
+      if (hasFreeSlot() && S.tiles.some(isFree)) {
         return toast('Brak gotowej pary – odłóż kafelek do schowka lub zmiksuj');
       }
       return toast('Brak dostępnych par – spróbuj miksowania');
@@ -1432,7 +1495,7 @@
       el.addEventListener('click', () => clickTile(t));
       el.addEventListener('dblclick', (e) => {
         e.preventDefault();
-        if (t.loc === 'board' && isFree(t) && S.tray.includes(null)) moveToTray(t);
+        if (t.loc === 'board' && isFree(t) && hasFreeSlot()) moveToTray(t);
       });
       boardEl.appendChild(el);
       return el;
@@ -1507,7 +1570,14 @@
     S.tray.forEach((id, i) => {
       const slot = document.createElement('div');
       slot.className = 'slot';
-      if (id === null) {
+      if (id === null && isFrozen(i)) {
+        const n = thawAt(i) - S.maxPairs;
+        slot.classList.add('frozen');
+        slot.innerHTML = `<span class="frost">❄️</span><span class="thaw-n">${n}</span>` +
+          `<span class="slot-label">${n === 1 ? 'para' : n < 5 ? 'pary' : 'par'}</span>`;
+        slot.title = `Odmrozi się po ${n} ${n === 1 ? 'parze' : 'parach'}`;
+        slot.addEventListener('click', () => clickSlot(i));
+      } else if (id === null) {
         slot.classList.toggle('ready', !!canDrop);
         slot.innerHTML = '<span class="slot-label">' + (canDrop ? 'Odłóż tutaj' : `Miejsce ${i + 1}`) + '</span>';
         slot.addEventListener('click', () => clickSlot(i));
@@ -1791,7 +1861,7 @@
   });
 
   // uchwyt do testów automatycznych
-  window.__mahjong = { get state() { return S; }, settings, newGame, clickTile, clickSlot, findPair, isFree, solveFrom, autoPair };
+  window.__mahjong = { get state() { return S; }, settings, newGame, clickTile, clickSlot, findPair, isFree, solveFrom, autoPair, isFrozen };
 
   // zapisz czas gry, gdy aplikacja schodzi do tła
   document.addEventListener('visibilitychange', () => {

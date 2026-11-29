@@ -231,6 +231,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .slot-label { font-size: .62rem; color: var(--muted); text-align: center; padding: 2px; }
 .slot.ready .slot-label { color: var(--accent); font-weight: 700; }
 .slot .tile.intray { position: absolute; left: 3px; top: 3px; }
+.slot.frozen {
+  border: 2px solid rgba(170, 220, 255, .75);
+  background: linear-gradient(160deg, rgba(210, 238, 255, .55), rgba(120, 180, 230, .35));
+  box-shadow: inset 0 0 12px rgba(255, 255, 255, .45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  cursor: not-allowed;
+}
+.slot.frozen .frost { font-size: 1.05rem; line-height: 1; opacity: .9; }
+.slot.frozen .thaw-n { font-size: 1.5rem; font-weight: 800; line-height: 1.05; color: #eaf7ff; text-shadow: 0 1px 2px rgba(0, 40, 80, .6); }
+.slot.frozen .slot-label { color: #dff2ff; padding: 0; line-height: 1; }
 
 /* ---------- komunikaty ---------- */
 .toast {
