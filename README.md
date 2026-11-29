@@ -26,8 +26,10 @@ Każdy push do `main` publikuje grę na GitHub Pages (workflow `.github/workflow
 
 Zbieraj pary takich samych kafelków. Kafelek jest wolny, gdy nic na nim nie leży i ma wolny lewy **lub** prawy bok.
 
-### Schowek (4 miejsca)
+### Schowek (3 miejsca)
 Zaznacz wolny kafelek i kliknij puste miejsce w schowku (albo kliknij kafelek dwukrotnie). Kafelki ze schowka można łączyć w pary z kafelkami z planszy – wystarczy jedno kliknięcie w pasujący kafelek na stosie. Gdy do schowka trafią dwa takie same kafelki, od razu tworzą parę i znikają.
+
+Od poziomu trudności 3 część miejsc jest na początku **zamrożona** (❄️). Na zamrożonym miejscu widać, ile par trzeba jeszcze zebrać, żeby się odmroziło. Miejsca odmrażają się od lewej i zostają odmrożone do końca gry (cofnięcie ich nie zamraża).
 
 ### Opcje gry
 - **Urządzenie:** 📱 Telefon albo 🖥️ Komputer (wykrywane automatycznie przy pierwszym uruchomieniu). Na telefonie dostępne są układy najwyżej 7 kafelków szerokie i 9 wysokie (większe też można odsłonić przyciskiem **Więcej układów** i w nie zagrać). Na komputerze dostępne są wszystkie układy.
@@ -42,15 +44,19 @@ Zaznacz wolny kafelek i kliknij puste miejsce w schowku (albo kliknij kafelek dw
 - **Gwiazdki:** na starcie 4 kafelki mają gwiazdkę. Zebranie pary z 1 gwiazdką daje gwiazdki 2 kafelkom na stosie, a pary z 2 gwiazdkami – 4 kafelkom. Wygrywasz po oczyszczeniu planszy **albo** gdy wszystkie kafelki na stosie mają gwiazdki. Kafelki w schowku się nie liczą. Gwiezdne zwycięstwo kończy animacja: świetlista ścieżka przez miejsca, gdzie zebrano gwiazdki, z gwiazdką innego koloru i kształtu dla każdego piętra stosu, oraz deszcz migoczących gwiazdek. Zwycięstwo przez oczyszczenie planszy kończy wystrzał konfetti.
 - **Poziom trudności 1–5** działa niezależnie od pozostałych opcji:
 
-  | Poziom | Powtórzeń obrazka | Pułapki | Podświetlanie pasujących |
-  |---|---|---|---|
-  | 1 | ok. 6 | brak | tak |
-  | 2 | ok. 6 | brak | nie |
-  | 3 | 4 | kilka (co czwarty obrazek) | nie |
-  | 4 | 4 | sporo (co drugi obrazek) | nie |
-  | 5 | 4 | jak najwięcej | nie |
+  | Poziom | Pułapki | Podstępne pułapki | Zamrożone miejsca w schowku (odmrażają się po … parach) | Podświetlanie pasujących |
+  |---|---|---|---|---|
+  | 1 Łatwy | kilka (co czwarty obrazek) | – | – | tak |
+  | 2 Średni | sporo (co drugi obrazek) | – | – | nie |
+  | 3 Trudny | jak najwięcej | – | 1 (8) | nie |
+  | 4 Bardzo trudny | jak najwięcej | kilka | 2 (5, 10) | nie |
+  | 5 Ekspert | jak najwięcej | sporo | 3 (5, 9, 12) | nie |
 
-  Trudność to przede wszystkim wybór, którą parę zebrać najpierw. **Pułapka** to obrazek, którego 4 kafelki leżą tak, że w pewnej chwili wolne są 3 z nich, a czwarty leży pod jednym z wolnych. Kto sparuje źle, zostawi kafelek przykrywający swojego jedynego partnera i (bez schowka, cofania albo miksowania) utknie. Rozdanie zawsze da się rozwiązać przy dobrym wyborze. Lupa pokazuje parę z rozwiązania, czyli bezpieczną.
+  Na każdym poziomie każdy obrazek występuje na 4 kafelkach (2 pary). Trudność to przede wszystkim wybór, którą parę zebrać najpierw.
+  - **Pułapka:** w pewnej chwili wolne są 3 kafelki tego samego obrazka, a czwarty leży pod jednym z nich. Kto sparuje źle, zostawi kafelek przykrywający swojego jedynego partnera i utknie (ratunkiem jest schowek, cofnięcie albo miksowanie).
+  - **Podstępna pułapka:** wolne są tylko 2 kafelki tego samego obrazka, więc zebranie ich wygląda na oczywisty ruch, ale dwa pozostałe leżą jeden na drugim i nie da się ich już sparować. Trzeba poczekać i najpierw odsłonić coś innego.
+
+  Rozdanie zawsze da się rozwiązać przy dobrym wyborze. Lupa pokazuje parę z rozwiązania, czyli bezpieczną.
 
   Każde rozdanie da się rozwiązać.
 - **Tryb gry:** *Stały* (każdy poziom według ustawień) albo *Zmienny* – po każdej wygranej następna plansza ma inny układ i inne obrazki, zakrytych kafelków przybywa (2 na pierwszym poziomie, potem 4, 6… do 30), a co jakiś czas (najpóźniej co 4 poziomy) gra zmienia się z gwiazdkami na bez gwiazdek i odwrotnie.
